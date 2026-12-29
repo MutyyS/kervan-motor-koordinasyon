@@ -37,3 +37,7 @@ Kendiniz derlemek için:
 ```bash
 flutter build apk --release
 ```
+
+## Proje Sunumu
+
+Ders sunumu dosyası: [Kervan_Sunum.pptx](Kervan_Sunum.pptx)
