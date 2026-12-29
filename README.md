@@ -27,3 +27,13 @@ flutter run --dart-define=MAPTILER_API_KEY=ANAHTARINIZ
 ```bash
 dart run tool/download_tiles.dart
 ```
+
+## Android APK
+
+Hazır Android kurulum dosyası: [release/kervan-v1.0.0.apk](release/kervan-v1.0.0.apk)
+
+Kendiniz derlemek için:
+
+```bash
+flutter build apk --release
+```

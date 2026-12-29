@@ -9,33 +9,44 @@ import 'package:flutter_map/flutter_map.dart';
 /// Yerel dosya duzeni: <localDir>/<z>/<x>/<y>.png
 class LocalFirstTileProvider extends TileProvider {
   LocalFirstTileProvider({required this.localDir})
-      : super(headers: {
+      : _hasLocalDir = _dirExistsSafely(localDir),
+        super(headers: {
           // OSM sunucuları geçerli bir User-Agent ister. Bu değer
           // önceden konur; TileLayer'ın putIfAbsent'i üzerine yazmaz.
-          'User-Agent': 'motor-koordinasyon/1.0 '
-              '(Flutter desktop; OpenStreetMap/CARTO tiles; personal offline map demo)',
+          'User-Agent': 'kervan-motor-koordinasyon/1.0 '
+              '(Flutter; OpenStreetMap/CARTO tiles)',
         }) {
     // Aynı headers map'i paylaşılır: ag istekleri bu kimlikle gider.
     _remote = NetworkTileProvider(headers: headers);
   }
 
   final String localDir;
+  final bool _hasLocalDir;
   late final NetworkTileProvider _remote;
-  int _debugCount = 0;
+
+  static bool _dirExistsSafely(String path) {
+    if (path.isEmpty) return false;
+    try {
+      return Directory(path).existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
-    final sep = Platform.pathSeparator;
-    final file = File(
-      '$localDir$sep${coordinates.z}$sep${coordinates.x}$sep${coordinates.y}.png',
-    );
-    final local = file.existsSync();
-    if (_debugCount < 60) {
-      _debugCount++;
-      print('[TILE] ${coordinates.z}/${coordinates.x}/${coordinates.y} -> ${local ? "LOCAL" : "REMOTE"} | dir=$localDir | file=${file.path}');
-    }
-    if (local) {
-      return FileImage(file);
+    if (_hasLocalDir) {
+      final sep = Platform.pathSeparator;
+      final file = File(
+        '$localDir$sep${coordinates.z}$sep${coordinates.x}$sep${coordinates.y}.png',
+      );
+      try {
+        if (file.existsSync()) {
+          return FileImage(file);
+        }
+      } catch (_) {
+        // Dosya okunamazsa agdan yuklemeye gec.
+      }
     }
     // Yerel yok -> agdan yukle (TileLayer.urlTemplate kullanilir).
     return _remote.getImage(coordinates, options);
@@ -52,11 +63,19 @@ class LocalFirstTileProvider extends TileProvider {
 /// 1) MOTOR_MAPS_DIR ortam degiskeni
 /// 2) exe dizininden yukari dogru 'maps' aramasi
 /// 3) cwd/maps
-/// 4) yoksa exe dizani/maps (bulunamazsa her sesey agdan yuklenir)
+/// 4) yoksa bos dondurur (her sey agdan yuklenir)
 String resolveMapsDir() {
-  final env = Platform.environment['MOTOR_MAPS_DIR'];
-  if (env != null && env.isNotEmpty && Directory(env).existsSync()) {
-    return env;
+  if (Platform.isAndroid || Platform.isIOS) {
+    return '';
+  }
+
+  try {
+    final env = Platform.environment['MOTOR_MAPS_DIR'];
+    if (env != null && env.isNotEmpty && Directory(env).existsSync()) {
+      return env;
+    }
+  } catch (_) {
+    // yoksay
   }
 
   try {
@@ -72,10 +91,14 @@ String resolveMapsDir() {
     // yoksay
   }
 
-  final cwdCandidate = '${Directory.current.path}${Platform.pathSeparator}maps';
-  if (Directory(cwdCandidate).existsSync()) return cwdCandidate;
+  try {
+    final cwdCandidate = '${Directory.current.path}${Platform.pathSeparator}maps';
+    if (Directory(cwdCandidate).existsSync()) return cwdCandidate;
+  } catch (_) {
+    // yoksay
+  }
 
-  return '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}maps';
+  return '';
 }
 
 /// Uygulama omru boyu tek ornek (her build'de yeniden olusturulmaz).

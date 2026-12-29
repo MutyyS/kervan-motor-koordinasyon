@@ -1,9 +1,9 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -14,9 +14,7 @@ import 'services/map_config.dart';
 import 'services/routing_service.dart';
 
 void main() {
-  final dir = resolveMapsDir();
-  print('[MAPS] cozulen klasor: $dir');
-  print('[MAPS] var mi: ${Directory(dir).existsSync()}');
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const MotorKoordinasyonApp());
 }
 
@@ -1023,6 +1021,7 @@ class _GroupScreenState extends State<GroupScreen> {
                       icon: const Icon(Icons.copy, size: 20),
                       tooltip: 'Kodu kopyala',
                       onPressed: () {
+                        Clipboard.setData(ClipboardData(text: state.groupCode!));
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text('Grup kodu kopyalandi: ${state.groupCode}')),
                         );
@@ -1653,39 +1652,44 @@ class _MapScreenState extends State<MapScreen> {
                           ],
                         ),
                       )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
+                    : ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 280),
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Text('Sonuclar', style: Theme.of(context).textTheme.labelMedium),
+                              Row(
+                                children: [
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text('Sonuclar', style: Theme.of(context).textTheme.labelMedium),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.close, size: 20),
+                                    tooltip: 'Listeyi kapat',
+                                    onPressed: () => context.read<AppState>().dismissSearchResults(),
+                                  ),
+                                ],
+                              ),
+                              for (final place in state.searchResults)
+                                ListTile(
+                                  dense: true,
+                                  leading: const Icon(Icons.place, color: Colors.deepPurple),
+                                  title: Text(place.shortName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  subtitle: Text(
+                                    place.displayName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  onTap: () => context.read<AppState>().chooseSearchResult(place),
                                 ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.close, size: 20),
-                                tooltip: 'Listeyi kapat',
-                                onPressed: () => context.read<AppState>().dismissSearchResults(),
-                              ),
                             ],
                           ),
-                          for (final place in state.searchResults)
-                            ListTile(
-                              dense: true,
-                              leading: const Icon(Icons.place, color: Colors.deepPurple),
-                              title: Text(place.shortName, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              subtitle: Text(
-                                place.displayName,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                              onTap: () => context.read<AppState>().chooseSearchResult(place),
-                            ),
-                        ],
+                        ),
                       ),
               ),
             ),
@@ -2009,10 +2013,9 @@ class _RoutePlanScreenState extends State<RoutePlanScreen> {
                 Text('Guvenli menzil (%15 rezerv): ${plan.safeRangeKm.toStringAsFixed(0)} km'),
               ],
               const SizedBox(height: 12),
-              Wrap(spacing: 8, children: [
+              Wrap(spacing: 8, runSpacing: 8, children: [
                 FilledButton.tonal(onPressed: () => _editDistance(context, state), child: const Text('Mesafeyi Duzenle')),
                 FilledButton.tonal(onPressed: () => state.recalculatePlan(), child: const Text('Yeniden Hesapla')),
-                const SizedBox(width: 8),
                 if (state.searchRoute != null && !state.navigating)
                   FilledButton(
                     onPressed: state.startNavigation,
@@ -2034,31 +2037,39 @@ class _RoutePlanScreenState extends State<RoutePlanScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: Text('Onerilen Duraklar',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Onerilen Duraklar',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-          ),
-          FilledButton.tonalIcon(
-            onPressed: state.toggleAddStopFromMap,
-            icon: Icon(
-              state.addingStopFromMap ? Icons.location_searching : Icons.add_location_alt_outlined,
-              size: 20,
-              color: state.addingStopFromMap ? Colors.red : null,
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: state.toggleAddStopFromMap,
+                  icon: Icon(
+                    state.addingStopFromMap ? Icons.location_searching : Icons.add_location_alt_outlined,
+                    size: 20,
+                    color: state.addingStopFromMap ? Colors.red : null,
+                  ),
+                  label: Text(
+                    state.addingStopFromMap ? 'Harita Modu: Aktif' : 'Haritadan Durak Ekle',
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: state.addingStopFromMap ? Colors.red.shade50 : null,
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () => _addCityStopDialog(context, state),
+                  icon: const Icon(Icons.search, size: 20),
+                  label: const Text('Sehir ile Durak Ekle'),
+                ),
+              ],
             ),
-            label: Text(
-              state.addingStopFromMap ? 'Harita Modu: Aktif' : 'Haritadan Durak Ekle',
-            ),
-            style: FilledButton.styleFrom(
-              backgroundColor: state.addingStopFromMap ? Colors.red.shade50 : null,
-            ),
-          ),
-          FilledButton.tonalIcon(
-            onPressed: () => _addCityStopDialog(context, state),
-            icon: const Icon(Icons.search, size: 20),
-            label: const Text('Sehir ile Durak Ekle'),
-          ),
-        ]),
+          ],
+        ),
         const SizedBox(height: 8),
         for (final stop in stops)
           _StopCard(stop: stop, onDelete: () => state.removeStop(stop.id)),
